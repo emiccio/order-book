@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/data/supabase/server";
 import {
@@ -12,14 +11,26 @@ import {
 
 export type ActionResult = { error: string } | { error?: undefined };
 
-async function baseUrl(): Promise<string> {
+/**
+ * Origen de los links que van en los mails de Supabase (confirmación,
+ * recuperar contraseña). Nunca sale de los headers del request: el header
+ * Host/Origin lo controla quien manda el request, y con eso se podría pedir
+ * un reset para la mail de otra usuaria con un link que apunte a un dominio
+ * del atacante.
+ *
+ * 1. `NEXT_PUBLIC_SITE_URL`: la URL fija (Production).
+ * 2. `VERCEL_URL`: la URL propia de cada deploy, la pone Vercel (Preview).
+ * 3. Local: `http://localhost:3000`.
+ *
+ * En Production sin `NEXT_PUBLIC_SITE_URL` falla en vez de adivinar.
+ */
+function baseUrl(): string {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
-  const h = await headers();
-  const origin = h.get("origin");
-  if (origin) return origin;
-  const host = h.get("host") ?? "localhost:3000";
-  const protocol = host.startsWith("localhost") ? "http" : "https";
-  return `${protocol}://${host}`;
+  if (process.env.VERCEL_ENV === "production") {
+    throw new Error("Falta NEXT_PUBLIC_SITE_URL en Production.");
+  }
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
 }
 
 function translateAuthError(message: string): string {
@@ -51,7 +62,7 @@ export async function signUpAction(
     password: parsed.data.password,
     options: {
       data: { name: parsed.data.name },
-      emailRedirectTo: `${await baseUrl()}/auth/confirm?next=/app`,
+      emailRedirectTo: `${baseUrl()}/auth/confirm?next=/app`,
     },
   });
   if (error) return { error: translateAuthError(error.message) };
@@ -97,7 +108,7 @@ export async function requestPasswordResetAction(
 
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${await baseUrl()}/auth/confirm?next=/app/login/reset`,
+    redirectTo: `${baseUrl()}/auth/confirm?next=/app/login/reset`,
   });
   // No confirmamos ni negamos si el mail existe: evita filtrar qué mails
   // están registrados.

@@ -64,7 +64,7 @@ Flujo central: Clienta → Pedido → Pago → Entrega → Saldo → Ganancia �
   | `DATABASE_URL` | — | — | — |
 
   Las últimas dos no van en Vercel: la app no las usa en runtime (`src/actions/auth.ts` lee `process.env.NEXT_PUBLIC_SITE_URL` nada más). Service role solo la usan los tests de integración (`tests/integration/helpers.ts`) y `DATABASE_URL` solo `supabase db push`, los dos a mano y contra dev.
-- `NEXT_PUBLIC_SITE_URL` sin setear en Preview/Development es a propósito: `baseUrl()` (`src/actions/auth.ts`) cae al header `origin`/`host` del propio request, así cada preview arma los links de los mails (confirmación, recuperar contraseña) con su propia URL en vez de la de prod.
+- `NEXT_PUBLIC_SITE_URL` sin setear en Preview/Development es a propósito: `baseUrl()` (`src/actions/auth.ts`) usa `VERCEL_URL` (la URL propia de cada deploy, la pone Vercel), así cada preview arma los links de los mails con su propia URL y no con la de prod. Nunca se deriva de los headers `Host`/`Origin` del request (permitiría envenenar el link del mail de recuperar contraseña). En Production sin `NEXT_PUBLIC_SITE_URL` falla a propósito.
 - En el dashboard de cada proyecto de Supabase (Authentication → URL Configuration), el Site URL y los Additional Redirect URLs tienen que incluir `/auth/confirm`: en prod la URL fija; en dev, además, un patrón comodín para las preview de Vercel (tipo `https://*.vercel.app/**`) — si no, Supabase rechaza el redirect de los mails en los previews.
 
 ## Forma de trabajo
