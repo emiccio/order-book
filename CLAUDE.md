@@ -48,6 +48,25 @@ Flujo central: Clienta → Pedido → Pago → Entrega → Saldo → Ganancia �
 - Build: `npm run build`
 - Base de datos: migraciones SQL versionadas en `supabase/migrations/`
 
+## Entornos
+- Dos proyectos de Supabase, nunca el mismo para las dos cosas:
+  - **dev**: local (`.env.local`) y Vercel **Preview**. Es donde se corren migraciones, tests de integración y pruebas con datos inventados.
+  - **prod**: Vercel **Production** (rama `main`) únicamente. Nadie corre tests de integración contra prod — crean y borran usuarias de prueba.
+- IMPORTANT: nunca correr migraciones (`supabase db push`), tests de integración, ni ningún script que escriba contra prod sin que la usuaria lo confirme explícitamente en esa conversación. Migrar a prod es manual y deliberado, nunca un efecto secundario de "migrar a dev".
+- Variables de entorno en Vercel, por entorno:
+
+  | Variable | Production | Preview | Development |
+  |---|---|---|---|
+  | `NEXT_PUBLIC_SUPABASE_URL` | proyecto **prod** | proyecto **dev** | proyecto **dev** |
+  | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | proyecto **prod** | proyecto **dev** | proyecto **dev** |
+  | `NEXT_PUBLIC_SITE_URL` | URL fija de prod | *(sin setear)* | *(sin setear)* |
+  | `SUPABASE_SERVICE_ROLE_KEY` | — | — | — |
+  | `DATABASE_URL` | — | — | — |
+
+  Las últimas dos no van en Vercel: la app no las usa en runtime (`src/actions/auth.ts` lee `process.env.NEXT_PUBLIC_SITE_URL` nada más). Service role solo la usan los tests de integración (`tests/integration/helpers.ts`) y `DATABASE_URL` solo `supabase db push`, los dos a mano y contra dev.
+- `NEXT_PUBLIC_SITE_URL` sin setear en Preview/Development es a propósito: `baseUrl()` (`src/actions/auth.ts`) cae al header `origin`/`host` del propio request, así cada preview arma los links de los mails (confirmación, recuperar contraseña) con su propia URL en vez de la de prod.
+- En el dashboard de cada proyecto de Supabase (Authentication → URL Configuration), el Site URL y los Additional Redirect URLs tienen que incluir `/auth/confirm`: en prod la URL fija; en dev, además, un patrón comodín para las preview de Vercel (tipo `https://*.vercel.app/**`) — si no, Supabase rechaza el redirect de los mails en los previews.
+
 ## Forma de trabajo
 - Cambios chicos y revisables. Antes de un cambio grande de arquitectura, explicar por qué y esperar aprobación.
 - Antes de dar algo por terminado: correr los tests y el build, y mostrar el resultado.
